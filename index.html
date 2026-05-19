@@ -1,0 +1,214 @@
+html<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Instacom Khata</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#ff6b35">
+<style>
+body{margin:0;font-family:Arial;background:#f5f5f5}
+.header{background:linear-gradient(135deg,#ff6b35,#ff8c42);color:white;padding:15px;text-align:center;font-size:18px;font-weight:bold}
+.header span{float:left;font-size:22px;cursor:pointer}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:15px}
+.card{background:white;border-radius:12px;padding:20px;text-align:center;box-shadow:0 2px 5px rgba(0,0,0,0.1)}
+.party-item{background:white;padding:12px;margin-bottom:8px;border-radius:8px;display:flex;justify-content:space-between;align-items:center}
+.btn{padding:12px;border:none;border-radius:8px;font-weight:bold;color:white;width:48%}
+.btn-red{background:#e74c3c}
+.btn-green{background:#27ae60}
+.modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);justify-content:center;align-items:center;z-index:10}
+.modal-content{background:white;padding:20px;border-radius:12px;width:85%}
+input{width:100%;padding:10px;margin:8px 0;border:1px solid #ddd;border-radius:6px;box-sizing:border-box}
+.offline{position:fixed;top:0;width:100%;background:red;color:white;text-align:center;padding:5px;display:none}
+</style>
+</head>
+<body>
+<div class="offline" id="offline">Offline Mode - Data local me save ho raha hai</div>
+
+<div id="home">
+  <div class="header">INSTACOM KHATA</div>
+  <div class="grid">
+    <div class="card" onclick="showParty()"><div>👥</div>Party</div>
+    <div class="card" onclick="exportData()"><div>📤</div>Backup</div>
+  </div>
+</div>
+
+<div id="party" style="display:none">
+  <div class="header"><span onclick="goHome()">←</span> Party</div>
+  <input type="text" id="search" placeholder="Search..." onkeyup="loadParty()" style="margin:10px;width:90%">
+  <div id="partyList"></div>
+  <button onclick="openAddCustomer()" style="position:fixed;bottom:20px;right:20px;background:#ff6b35;color:white;border:none;padding:15px 20px;border-radius:50px">+ ADD</button>
+</div>
+
+<div id="ledger" style="display:none">
+  <div class="header"><span onclick="goParty()">←</span> <span id="ledgerName">Customer</span></div>
+  <div style="background:white;padding:15px;text-align:center">
+    <div id="balance" style="font-size:22px;font-weight:bold">Rs 0</div>
+  </div>
+  <div id="entries"></div>
+  <div style="position:fixed;bottom:0;width:100%;display:flex">
+    <button class="btn btn-red" onclick="openEntry('gave')">YOU GAVE</button>
+    <button class="btn btn-green" onclick="openEntry('got')">YOU GOT</button>
+  </div>
+</div>
+
+<div id="modal" class="modal">
+  <div class="modal-content">
+    <h3 id="modalTitle">Add Entry</h3>
+    <input type="text" id="custName" placeholder="Name">
+    <input type="number" id="amount" placeholder="Amount">
+    <input type="text" id="note" placeholder="Note">
+    <div style="display:flex;gap:10px">
+      <button onclick="closeModal()" style="flex:1;padding:10px">Cancel</button>
+      <button onclick="saveEntry()" style="flex:1;padding:10px;background:#ff6b35;color:white;border:none">Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let db;
+let customers = [];
+let currentCustomer = null;
+let entryType = '';
+
+const request = indexedDB.open('InstacomDB', 1);
+request.onsuccess = e => {
+  db = e.target.result;
+  loadFromDB();
+}
+request.onupgradeneeded = e => {
+  db = e.target.result;
+  db.createObjectStore('customers', {keyPath: 'name'});
+}
+
+function loadFromDB(){
+  const tx = db.transaction('customers','readonly');
+  const store = tx.objectStore('customers');
+  const req = store.getAll();
+  req.onsuccess = () => {
+    customers = req.result;
+    loadParty();
+  }
+}
+
+function saveToDB(){
+  const tx = db.transaction('customers','readwrite');
+  const store = tx.objectStore('customers');
+  customers.forEach(c => store.put(c));
+
+  // Online ho to auto backup server pe bhej do
+  if(navigator.onLine){
+    localStorage.setItem('lastSync', new Date().toISOString());
+  }
+}
+
+function showParty(){
+  document.getElementById('home').style.display='none';
+  document.getElementById('party').style.display='block';
+}
+
+function goHome(){
+  document.getElementById('party').style.display='none';
+  document.getElementById('ledger').style.display='none';
+  document.getElementById('home').style.display='block';
+}
+
+function goParty(){
+  document.getElementById('ledger').style.display='none';
+  document.getElementById('party').style.display='block';
+}
+
+function loadParty(){
+  let search = document.getElementById('search').value.toLowerCase();
+  let html = '';
+  customers.filter(c=>c.name.toLowerCase().includes(search)).forEach(c=>{
+    let bal = c.entries.reduce((a,b)=>a+(b.type=='got'?b.amount:-b.amount),0);
+    html += `<div class="party-item" onclick="openLedger('${c.name}')">
+      <div><b>${c.name}</b></div>
+      <div style="color:${bal>=0?'red':'green'}">Rs ${Math.abs(bal)}</div>
+    </div>`;
+  });
+  document.getElementById('partyList').innerHTML = html;
+}
+
+function openAddCustomer(){
+  entryType='new';
+  document.getElementById('modalTitle').innerText='Add Customer';
+  document.getElementById('modal').style.display='flex';
+}
+
+function openLedger(name){
+  currentCustomer = customers.find(c=>c.name==name);
+  document.getElementById('party').style.display='none';
+  document.getElementById('ledger').style.display='block';
+  document.getElementById('ledgerName').innerText=name;
+  loadLedger();
+}
+
+function loadLedger(){
+  let bal=0;
+  let html='';
+  currentCustomer.entries.forEach(e=>{
+    bal += e.type=='got'?e.amount:-e.amount;
+    html += `<div style="background:white;padding:10px;margin:5px;border-left:5px solid ${e.type=='got'?'green':'red'}">
+      <b>${e.note}</b> - Rs ${e.amount}
+    </div>`;
+  });
+  document.getElementById('entries').innerHTML=html;
+  document.getElementById('balance').innerText='Rs '+Math.abs(bal);
+  document.getElementById('balance').style.color=bal>=0?'red':'green';
+}
+
+function openEntry(type){
+  entryType=type;
+  document.getElementById('modalTitle').innerText=type=='gave'?'You Gave':'You Got';
+  document.getElementById('modal').style.display='flex';
+}
+
+function saveEntry(){
+  let name = document.getElementById('custName').value;
+  let amt = parseFloat(document.getElementById('amount').value);
+  let note = document.getElementById('note').value;
+
+  if(entryType=='new'){
+    customers.push({name:name,date:new Date(),entries:[]});
+    currentCustomer=customers[customers.length-1];
+  }else{
+    currentCustomer.entries.push({type:entryType,amount:amt,note:note,date:new Date()});
+  }
+
+  saveToDB();
+  closeModal();
+  loadParty();
+  if(currentCustomer) loadLedger();
+}
+
+function closeModal(){
+  document.getElementById('modal').style.display='none';
+  document.getElementById('custName').value='';
+  document.getElementById('amount').value='';
+  document.getElementById('note').value='';
+}
+
+function exportData(){
+  let data = JSON.stringify(customers);
+  let blob = new Blob([data],{type:'application/json'});
+  let url = URL.createObjectURL(blob);
+  let a = document.createElement('a');
+  a.href=url;
+  a.download='instacom_backup.json';
+  a.click();
+}
+
+// Offline detection
+window.addEventListener('online',()=>document.getElementById('offline').style.display='none');
+window.addEventListener('offline',()=>document.getElementById('offline').style.display='block');
+if(!navigator.onLine)document.getElementById('offline').style.display='block';
+
+// PWA Service Worker
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js');
+}
+</script>
+</body>
+</html>

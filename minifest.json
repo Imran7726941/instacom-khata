@@ -1,0 +1,8 @@
+json{
+  "name": "Instacom Khata",
+  "short_name": "Khata",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ff6b35"
+}
