@@ -212,3 +212,24 @@ if('serviceWorker' in navigator){
 </script>
 </body>
 </html>
+<script>
+  // Fix for back button closing the app
+  window.addEventListener('hashchange', () => {
+    // Do nothing, just let hash change
+  });
+
+  window.addEventListener('popstate', (e) => {
+    const hash = window.location.hash;
+    
+    // If on ledger or transaction page, go back to parties list
+    if (hash.includes('ledger') || hash.includes('transaction')) {
+      window.location.hash = '#/parties';
+      e.preventDefault();
+    }
+  });
+
+  // Force hash routing on load
+  if (!window.location.hash) {
+    window.location.hash = '#/parties';
+  }
+</script>
